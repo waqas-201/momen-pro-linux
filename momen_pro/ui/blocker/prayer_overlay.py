@@ -133,14 +133,14 @@ class PrayerOverlayWindow(Adw.Window):
         card.append(ayah_box)
 
         # Hold-to-confirm primary button
-        hold_overlay = Gtk.Overlay()
-        hold_overlay.add_css_class("mp-hold-container")
+        self.hold_overlay = Gtk.Overlay()
+        self.hold_overlay.add_css_class("mp-hold-container")
 
         self.hold_progress_bar = Gtk.ProgressBar()
         self.hold_progress_bar.add_css_class("mp-hold-progress")
         self.hold_progress_bar.set_fraction(0.0)
         self.hold_progress_bar.set_can_target(False)
-        hold_overlay.set_child(self.hold_progress_bar)
+        self.hold_overlay.set_child(self.hold_progress_bar)
 
         self.confirm_button = Gtk.Button()
         self.confirm_button.add_css_class("mp-hold-button")
@@ -156,8 +156,8 @@ class PrayerOverlayWindow(Adw.Window):
         gesture.connect("cancel", lambda _g, _s: self.cancel_hold())
         self.confirm_button.add_controller(gesture)
 
-        hold_overlay.add_overlay(self.confirm_button)
-        card.append(hold_overlay)
+        self.hold_overlay.add_overlay(self.confirm_button)
+        card.append(self.hold_overlay)
 
         self.hold_hint_label = Gtk.Label(label="Press & hold to confirm prayer and unlock")
         self.hold_hint_label.add_css_class("mp-muted-caption")
@@ -238,8 +238,18 @@ class PrayerOverlayWindow(Adw.Window):
         prayer_label = payload.prayer_label or "Prayer"
         self.confirm_lbl.set_text(f"Hold: I have prayed {prayer_label}")
 
+        allow_prayer_checkin = not payload.is_missed_lock and not (
+            payload.badge or ""
+        ).startswith("NIGHT CURFEW")
+        self.hold_overlay.set_visible(allow_prayer_checkin)
+        self.hold_hint_label.set_visible(allow_prayer_checkin)
+
         if payload.is_missed_lock:
             self.countdown_label.set_text("Whole-day accountability lock active until midnight")
+        elif (payload.badge or "").startswith("NIGHT CURFEW"):
+            hrs, mins = divmod(max(1, payload.remaining_minutes), 60)
+            rem_txt = f"{hrs}h {mins}m" if hrs else f"{mins}m"
+            self.countdown_label.set_text(f"Night Curfew active — {rem_txt} until Fajr")
         elif payload.remaining_minutes > 0:
             self.countdown_label.set_text(
                 f"{payload.remaining_minutes} minutes remaining in this prayer window"

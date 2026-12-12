@@ -301,15 +301,40 @@ class TestHomeWidgets(unittest.TestCase):
         self.assertEqual(confirmed, [PrayerName.ASR])
 
     def test_interactive_prayer_card_and_stats_card(self) -> None:
+        from datetime import timezone, timedelta
+
+        makkah_tz = timezone(timedelta(hours=3))
         toggled: list[PrayerName] = []
+
+        # At 09:00 Makkah time: Fajr is missed (PAST), Zuhr is FUTURE -> check-ins disabled
+        card_between = InteractivePrayerCard(
+            offered_prayers=[],
+            coordinates=Coordinates(21.4225, 39.8262),
+            fiqh=Fiqh.HANAFI,
+            on_toggle_prayer=toggled.append,
+            now=datetime(2026, 6, 15, 9, 0, tzinfo=makkah_tz),
+        )
+        self.assertFalse(card_between.main_cta.get_sensitive())
+        self.assertIsNone(card_between.open_hold_dialog(PrayerName.FAJR))
+        self.assertIsNone(card_between.open_hold_dialog(PrayerName.ZUHR))
+        self.assertEqual(toggled, [])
+        fajr_btn, fajr_circle, _fajr_name, fajr_sub = card_between._node_widgets[PrayerName.FAJR]
+        self.assertFalse(fajr_btn.get_sensitive())
+        self.assertTrue(fajr_btn.has_css_class("mp-prayer-node-missed"))
+        self.assertEqual(fajr_circle.get_text(), "✕")
+        self.assertEqual(fajr_sub.get_text(), "missed")
+
+        # At 13:00 Makkah time: Zuhr is ACTIVE -> check-in enabled ONLY for Zuhr
         card = InteractivePrayerCard(
             offered_prayers=[PrayerName.FAJR],
             coordinates=Coordinates(21.4225, 39.8262),
             fiqh=Fiqh.HANAFI,
             on_toggle_prayer=toggled.append,
-            now=datetime(2026, 6, 15, 13, 0),
+            now=datetime(2026, 6, 15, 13, 0, tzinfo=makkah_tz),
         )
         self.assertEqual(len(card.prayer_states), 5)
+        self.assertTrue(card.main_cta.get_sensitive())
+        self.assertIsNone(card.open_hold_dialog(PrayerName.ASR))
         dialog = card.open_hold_dialog(PrayerName.ZUHR)
         self.assertIsNotNone(dialog)
         assert dialog is not None
@@ -457,6 +482,18 @@ class TestBlockerWidgetsAndOverlay(unittest.TestCase):
         # Also test hold-to-confirm prayer completion on overlay
         overlay.complete_hold()
         self.assertEqual(confirmed, [PrayerName.ASR])
+
+        # Missed-prayer lock & Night Curfew overlays hide prayer check-in hold button
+        overlay.update_payload(
+            OverlayTriggerPayload(
+                action="show",
+                title="Fajr Missed — Blocked for Today",
+                badge="WHOLE-DAY GUARD ACTIVE",
+                is_missed_lock=True,
+            ),
+            cfg,
+        )
+        self.assertFalse(overlay.hold_overlay.get_visible())
 
 
 if __name__ == "__main__":

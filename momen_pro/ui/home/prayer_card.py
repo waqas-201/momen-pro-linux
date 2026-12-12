@@ -57,6 +57,13 @@ def _hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
     )
 
 
+def is_prayer_in_window(item: PrayerItemState, now: datetime | None = None) -> bool:
+    """Return True only when *now* falls inside *item.schedule* [start, end)."""
+    dt = now or datetime.now()
+    current_minutes = dt.hour * 60 + dt.minute
+    return int(item.schedule.start_minutes) <= current_minutes < int(item.schedule.end_minutes)
+
+
 class PrayerHoldDialog(Adw.Dialog):
     """Sacred Witness hold-to-confirm dialog with Quranic Ayah (Surah Al-'Alaq 96:14)."""
 
@@ -442,6 +449,14 @@ class InteractivePrayerCard(Gtk.Box):
         self.main_cta.connect("clicked", self._on_main_cta_clicked)
         content_wrap.append(self.main_cta)
 
+        self.window_hint_label = Gtk.Label(label="")
+        self.window_hint_label.add_css_class("mp-muted-caption")
+        self.window_hint_label.set_justify(Gtk.Justification.CENTER)
+        self.window_hint_label.set_wrap(True)
+        self.window_hint_label.set_visible(False)
+        self.window_hint_label.set_name("prayer-checkin-window-hint")
+        content_wrap.append(self.window_hint_label)
+
         # 3. Connected 5-prayer timeline
         timeline_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         timeline_card.add_css_class("mp-timeline-card")
@@ -551,34 +566,65 @@ class InteractivePrayerCard(Gtk.Box):
         if calculation_method is not None:
             self._method = calculation_method
 
+        effective_now = now or self._custom_now or datetime.now()
+        self._last_refresh_now = effective_now
         states = get_prayer_states(
             self._offered_prayers,
-            now=now or self._custom_now,
+            now=effective_now,
             coordinates=self._coordinates,
             fiqh=self._fiqh,
             method=self._method,
         )
         self._prayer_states = states
 
+        current_window_item = next(
+            (p for p in states if is_prayer_in_window(p, effective_now)),
+            None,
+        )
         active_item = (
-            next((p for p in states if p.status == PrayerStatus.ACTIVE), None)
+            current_window_item
             or next((p for p in states if p.status == PrayerStatus.UPCOMING), None)
             or next((p for p in states if p.status == PrayerStatus.FUTURE), None)
             or (states[0] if states else None)
         )
-        self._active_item = active_item
+        self._active_item = current_window_item
 
-        active_name = active_item.schedule.name if active_item else PrayerName.ZUHR
-        self.skyline.set_active_prayer(active_name)
+        skyline_name = active_item.schedule.name if active_item else PrayerName.ZUHR
+        self.skyline.set_active_prayer(skyline_name)
 
-        display_name = _PRAYER_DISPLAY_NAMES.get(active_name, "Prayer")
-        is_active_offered = bool(active_item and active_item.is_offered)
-        if is_active_offered:
-            self.main_cta.set_label(f"✓  {display_name} Recorded")
-            self.main_cta.add_css_class("mp-prayer-pill-cta-offered")
+        self.main_cta.remove_css_class("mp-prayer-pill-cta-offered")
+        self.main_cta.remove_css_class("mp-prayer-pill-cta-disabled")
+        if current_window_item is not None:
+            display_name = _PRAYER_DISPLAY_NAMES.get(
+                current_window_item.schedule.name, "Prayer"
+            )
+            self.main_cta.set_sensitive(True)
+            self.window_hint_label.set_visible(False)
+            if current_window_item.is_offered:
+                self.main_cta.set_label(f"✓  {display_name} Recorded")
+                self.main_cta.add_css_class("mp-prayer-pill-cta-offered")
+            else:
+                self.main_cta.set_label(f"✓  I've prayed {display_name}")
         else:
-            self.main_cta.set_label(f"✓  I've prayed {display_name}")
-            self.main_cta.remove_css_class("mp-prayer-pill-cta-offered")
+            self.main_cta.set_sensitive(False)
+            self.main_cta.add_css_class("mp-prayer-pill-cta-disabled")
+            next_item = next(
+                (
+                    p
+                    for p in states
+                    if p.status in (PrayerStatus.UPCOMING, PrayerStatus.FUTURE)
+                ),
+                None,
+            )
+            if next_item is not None:
+                next_name = _PRAYER_DISPLAY_NAMES.get(
+                    next_item.schedule.name, next_item.schedule.label
+                )
+                self.main_cta.set_label(
+                    f"Check-in opens at {next_name} ({next_item.schedule.time})"
+                )
+            else:
+                self.main_cta.set_label("No active prayer window right now")
 
         # Update connecting lines
         segments = [
@@ -593,8 +639,13 @@ class InteractivePrayerCard(Gtk.Box):
             widgets = self._node_widgets.get(pname)
             if widgets is None:
                 continue
-            _btn, circle_lbl, name_lbl, sub_lbl = widgets
+            col_btn, circle_lbl, name_lbl, sub_lbl = widgets
 
+            for cls in (
+                "mp-prayer-node-missed",
+                "mp-prayer-node-future",
+            ):
+                col_btn.remove_css_class(cls)
             for cls in (
                 "mp-node-circle-completed",
                 "mp-node-circle-active",
@@ -613,27 +664,43 @@ class InteractivePrayerCard(Gtk.Box):
             ):
                 sub_lbl.remove_css_class(cls)
 
+            in_window = is_prayer_in_window(item, effective_now)
+            col_btn.set_sensitive(in_window)
+            display_name = _PRAYER_DISPLAY_NAMES.get(pname, item.schedule.label)
             short_time = _format_short_time(item.schedule.time)
+
             if item.is_offered:
                 circle_lbl.set_text("✓")
                 circle_lbl.add_css_class("mp-node-circle-completed")
                 sub_lbl.set_text(short_time)
+                col_btn.set_tooltip_text(f"{display_name} recorded ({item.schedule.time})")
             elif item.status == PrayerStatus.ACTIVE:
                 circle_lbl.set_text("●")
                 circle_lbl.add_css_class("mp-node-circle-active")
                 name_lbl.add_css_class("mp-node-name-active")
                 sub_lbl.set_text(short_time)
                 sub_lbl.add_css_class("mp-node-sub-active")
+                col_btn.set_tooltip_text(
+                    f"Active now — click to record {display_name}"
+                )
             elif item.status == PrayerStatus.PAST:
-                circle_lbl.set_text("•")
+                col_btn.add_css_class("mp-prayer-node-missed")
+                circle_lbl.set_text("✕")
                 circle_lbl.add_css_class("mp-node-circle-past")
                 name_lbl.add_css_class("mp-node-name-past")
-                sub_lbl.set_text("late")
+                sub_lbl.set_text("missed")
                 sub_lbl.add_css_class("mp-node-sub-past")
+                col_btn.set_tooltip_text(
+                    f"{display_name} missed — check-in only allowed during {display_name} time"
+                )
             else:
+                col_btn.add_css_class("mp-prayer-node-future")
                 circle_lbl.set_text("")
                 circle_lbl.add_css_class("mp-node-circle-future")
                 sub_lbl.set_text(short_time)
+                col_btn.set_tooltip_text(
+                    f"{display_name} check-in opens at {item.schedule.time}"
+                )
 
     def _on_main_cta_clicked(self, _btn: Gtk.Button) -> None:
         if self._active_item is not None:
@@ -643,13 +710,33 @@ class InteractivePrayerCard(Gtk.Box):
         self.open_hold_dialog(prayer_name)
 
     def open_hold_dialog(self, prayer_name: PrayerName) -> PrayerHoldDialog | None:
-        """Open the Sacred Witness hold-to-confirm dialog for *prayer_name*."""
+        """Open the Sacred Witness hold-to-confirm dialog ONLY during that prayer's time."""
         target = next(
             (p for p in self._prayer_states if p.schedule.name == prayer_name),
             None,
         )
         if target is None:
             return None
+
+        effective_now = self._custom_now or getattr(self, "_last_refresh_now", None) or datetime.now()
+        if not is_prayer_in_window(target, effective_now):
+            display_name = _PRAYER_DISPLAY_NAMES.get(prayer_name, target.schedule.label)
+            if target.status == PrayerStatus.PAST and not target.is_offered:
+                self.window_hint_label.set_text(
+                    f"{display_name} time has passed (missed) — you can only check in during {display_name} time."
+                )
+            elif target.is_offered:
+                self.window_hint_label.set_text(
+                    f"{display_name} was already recorded during its window."
+                )
+            else:
+                self.window_hint_label.set_text(
+                    f"{display_name} check-in opens at {target.schedule.time}."
+                )
+            self.window_hint_label.set_visible(True)
+            return None
+
+        self.window_hint_label.set_visible(False)
 
         def _confirm(p: PrayerName) -> None:
             if p not in self._offered_prayers and self._on_toggle_prayer is not None:

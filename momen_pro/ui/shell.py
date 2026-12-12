@@ -282,6 +282,13 @@ _SHELL_CSS = """
   border: 1px solid rgba(34, 197, 94, 0.45);
   color: #22C55E;
 }
+.mp-prayer-pill-cta-disabled,
+.mp-prayer-pill-cta:disabled {
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #7D8E87;
+  opacity: 0.72;
+}
 .mp-timeline-card {
   background-color: #0A2019;
   border: 1px solid #112E25;
@@ -291,6 +298,12 @@ _SHELL_CSS = """
 .mp-prayer-node-btn {
   padding: 2px;
   border-radius: 10px;
+}
+.mp-prayer-node-missed {
+  opacity: 0.42;
+}
+.mp-prayer-node-future {
+  opacity: 0.72;
 }
 .mp-node-circle {
   min-width: 30px;
@@ -309,9 +322,9 @@ _SHELL_CSS = """
   color: #D4AF37;
 }
 .mp-node-circle-past {
-  background-color: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #637A71;
+  background-color: rgba(100, 116, 139, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #6B7280;
 }
 .mp-node-circle-future {
   background-color: #0C271F;
@@ -327,7 +340,7 @@ _SHELL_CSS = """
   font-weight: 700;
 }
 .mp-node-name-past {
-  color: #637A71;
+  color: #6B7280;
 }
 .mp-node-sub {
   font-size: 10px;
@@ -338,7 +351,7 @@ _SHELL_CSS = """
   font-weight: 700;
 }
 .mp-node-sub-past {
-  color: #637A71;
+  color: #6B7280;
 }
 .mp-hold-sheet {
   background-color: #0A2019;
