@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+momen_pro
+tests
+docs
+assets
+*.desktop
+pyproject.toml
+GLOSSARY.md
+guardian-web/data
+guardian-web/server.test.js

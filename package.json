@@ -1,0 +1,17 @@
+{
+  "name": "momen-pro-guardian-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Momen Pro Guardian accountability server and friend portal",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test guardian-web/server.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

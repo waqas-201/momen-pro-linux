@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#083B32" />
+  <title>Momen Pro — Guardian Accountability Portal</title>
+  <link rel="stylesheet" href="/guardian/styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="portal-header">
+      <div class="brand-row">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+            <path
+              d="M18 3L6 8.2V17.4C6 25.1 11.1 31.9 18 34C24.9 31.9 30 25.1 30 17.4V8.2L18 3Z"
+              stroke="#D4AF37"
+              stroke-width="2"
+              fill="rgba(212, 175, 55, 0.14)"
+            />
+            <path
+              d="M21.2 12.2C19.9 11.7 18.4 11.9 17.2 12.8C15.5 14.1 15 16.5 16 18.4C17 20.3 19.3 21.1 21.3 20.4C20.2 21.7 18.4 22.3 16.7 21.8C14.1 21.1 12.6 18.4 13.3 15.8C14 13.2 16.7 11.7 19.3 12.4C20 12.6 20.6 12.3 21.2 12.2Z"
+              fill="#D4AF37"
+            />
+          </svg>
+        </div>
+        <div>
+          <p class="eyebrow">Momen Pro · Accountability</p>
+          <h1 class="brand-title">Guardian Portal</h1>
+        </div>
+      </div>
+      <div id="header-meta" class="header-meta hidden">
+        <button id="refresh-btn" class="btn btn-ghost-light" type="button">
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <main id="app-root" class="portal-main">
+      <!-- Info / Landing view when no profileId or token is present -->
+      <section id="info-view" class="card hidden">
+        <div class="card-head">
+          <span class="pill pill-gold">Accountability Key System</span>
+          <h2 class="section-title">How Guardian Accountability Works</h2>
+        </div>
+        <p class="muted-copy">
+          Momen Pro pairs prayer-time focus with trusted friend accountability. Your friend keeps
+          the secret key and web link on their own device so locks cannot be bypassed impulsively.
+        </p>
+
+        <div class="info-grid">
+          <div class="info-tile">
+            <h3>1. Share the Friend Link</h3>
+            <p>
+              Generate your unique Guardian link inside the Momen Pro Guard tab and send it to a
+              trusted friend or family member.
+            </p>
+          </div>
+          <div class="info-tile">
+            <h3>2. Granular Permissions</h3>
+            <p>
+              Choose exactly what your friend can view or approve: emergency bypasses, new app
+              installs, uninstall unlock, or missed-prayer status.
+            </p>
+          </div>
+          <div class="info-tile">
+            <h3>3. Rotate Anytime Safely</h3>
+            <p>
+              Lost your link or key? Generating a new link rotates credentials without ever clearing
+              an active prayer lock.
+            </p>
+          </div>
+        </div>
+
+        <form id="manual-open-form" class="manual-form">
+          <h3 class="form-heading">Open a Guardian Link</h3>
+          <div class="field-row">
+            <label class="field">
+              <span>Profile ID</span>
+              <input
+                id="manual-profile-id"
+                type="text"
+                placeholder="e.g. mp_9a4b2c..."
+                autocomplete="off"
+                required
+              />
+            </label>
+            <label class="field">
+              <span>Friend Token</span>
+              <input
+                id="manual-token"
+                type="password"
+                placeholder="Paste friend token"
+                autocomplete="off"
+                required
+              />
+            </label>
+          </div>
+          <button class="btn btn-primary" type="submit">Open Accountability View</button>
+        </form>
+      </section>
+
+      <!-- Loading state -->
+      <section id="loading-view" class="card hidden">
+        <p class="loading-text">Loading guardian profile…</p>
+      </section>
+
+      <!-- Error state -->
+      <section id="error-view" class="card card-error hidden" role="alert">
+        <h2 class="section-title">Unable to Open Guardian Link</h2>
+        <p id="error-message" class="error-copy"></p>
+        <div class="actions-row">
+          <button id="retry-btn" class="btn btn-primary" type="button">Try Again</button>
+          <a href="/guardian" class="btn btn-secondary">Back to Info</a>
+        </div>
+      </section>
+
+      <!-- Dashboard view -->
+      <div id="dashboard-view" class="stack hidden">
+        <!-- Identity & Live Protection Summary -->
+        <section class="card card-hero">
+          <div class="hero-top">
+            <div>
+              <p class="eyebrow-dark">Supporting</p>
+              <h2 id="user-name" class="hero-name">—</h2>
+              <p class="guardian-sub">
+                Guardian: <strong id="friend-name">—</strong>
+              </p>
+            </div>
+            <div class="status-badges">
+              <span id="protection-badge" class="pill">—</span>
+              <span id="daily-lock-badge" class="pill hidden">—</span>
+            </div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <span class="metric-label">Blocked Apps</span>
+              <strong id="metric-blocked-apps" class="metric-value">0</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Anti-Uninstall</span>
+              <strong id="metric-anti-uninstall" class="metric-value">Off</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Install Approval</span>
+              <strong id="metric-install-approval" class="metric-value">Off</strong>
+            </div>
+          </div>
+
+          <div id="missed-prayers-panel" class="prayer-panel">
+            <div class="prayer-panel-head">
+              <span class="metric-label">Today's Prayer Accountability</span>
+              <span id="last-updated-text" class="sync-time"></span>
+            </div>
+            <div id="missed-prayers-content" class="prayer-panel-body"></div>
+          </div>
+        </section>
+
+        <!-- Friend Secret Key Card -->
+        <section class="card">
+          <div class="card-head-inline">
+            <div>
+              <p class="eyebrow-dark">Custody Key</p>
+              <h2 class="section-title">Friend Secret Key</h2>
+            </div>
+            <span class="pill pill-gold">Server-Held</span>
+          </div>
+          <p class="muted-copy">
+            The user's device only stores a cryptographic hash. Share this key only when you approve
+            an unlock or bypass.
+          </p>
+          <div class="key-vault">
+            <code id="secret-key-display" class="secret-key-code">••••-••••-••••</code>
+            <div class="key-actions">
+              <button id="toggle-key-btn" class="btn btn-secondary" type="button">Reveal Key</button>
+              <button id="copy-key-btn" class="btn btn-primary" type="button">Copy Key</button>
+            </div>
+          </div>
+          <p id="copy-feedback" class="feedback-text" aria-live="polite"></p>
+        </section>
+
+        <!-- Active Approved Grants -->
+        <section id="active-approvals-card" class="card hidden">
+          <div class="card-head-inline">
+            <div>
+              <p class="eyebrow-dark">Active Codes</p>
+              <h2 class="section-title">Active Approvals</h2>
+            </div>
+          </div>
+          <div id="active-approvals-list" class="stack-sm"></div>
+        </section>
+
+        <!-- Pending Approval Requests -->
+        <section class="card">
+          <div class="card-head-inline">
+            <div>
+              <p class="eyebrow-dark">Inbox</p>
+              <h2 class="section-title">Pending Requests</h2>
+            </div>
+            <span id="pending-count-pill" class="pill pill-neutral">0 pending</span>
+          </div>
+          <div id="pending-requests-list" class="stack-sm"></div>
+        </section>
+
+        <!-- Direct Friend Controls (permission-gated) -->
+        <section class="card">
+          <div class="card-head-inline">
+            <div>
+              <p class="eyebrow-dark">Permissions Granted to You</p>
+              <h2 class="section-title">Direct Friend Controls</h2>
+            </div>
+          </div>
+          <p id="controls-subtitle" class="muted-copy">
+            Issue a short-lived one-time approval directly. Only controls permitted by the user are
+            enabled.
+          </p>
+          <div id="direct-controls-grid" class="controls-grid"></div>
+          <div id="direct-action-feedback" class="feedback-banner hidden" aria-live="polite"></div>
+        </section>
+
+        <!-- Resolved History -->
+        <section id="history-card" class="card hidden">
+          <div class="card-head-inline">
+            <div>
+              <p class="eyebrow-dark">Audit Trail</p>
+              <h2 class="section-title">Recent Decisions</h2>
+            </div>
+          </div>
+          <div id="history-list" class="stack-sm"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/guardian/app.js"></script>
+</body>
+</html>

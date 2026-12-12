@@ -1,0 +1,404 @@
+/* Momen Pro — GTK4 Stylesheet
+ * Derived from src/theme/colors.ts & src/theme/typography.ts
+ */
+
+/* Light Theme (Splash, Flow, Arrival) */
+@define-color mp_bg #FAF9F6;
+@define-color mp_surface #FFFDF9;
+@define-color mp_surface_active #EAF0EA;
+@define-color mp_surface_warm #F4EDDF;
+
+@define-color mp_primary #083B32;
+@define-color mp_primary_deep #041A16;
+@define-color mp_primary_dark #073B32;
+@define-color mp_primary_light #125246;
+
+@define-color mp_gold #C8A86B;
+@define-color mp_gold_light rgba(200, 168, 107, 0.20);
+@define-color mp_gold_medium rgba(200, 168, 107, 0.40);
+@define-color mp_gold_glow rgba(229, 200, 142, 0.22);
+@define-color mp_gold_border rgba(200, 168, 107, 0.45);
+
+@define-color mp_text_primary #083B32;
+@define-color mp_text_secondary #78716C;
+@define-color mp_text_muted #57534E;
+@define-color mp_text_light #FAF9F6;
+@define-color mp_text_white #FFFFFF;
+
+@define-color mp_border #DFDCD2;
+@define-color mp_border_light #EAF0EA;
+@define-color mp_indicator #D6D3D1;
+@define-color mp_success #125246;
+@define-color mp_success_light #EAF0EA;
+
+/* Dark Theme (Home, Blocker, Immersive Surfaces) */
+@define-color mp_dark_bg #051410;
+@define-color mp_dark_surface #0A2019;
+@define-color mp_dark_card #0C271F;
+@define-color mp_dark_card_elevated #11352A;
+@define-color mp_dark_border #163E32;
+@define-color mp_dark_border_subtle #112E25;
+@define-color mp_dark_border_gold rgba(212, 175, 55, 0.35);
+@define-color mp_dark_text_primary #FBF9F5;
+@define-color mp_dark_text_secondary #94A8A0;
+@define-color mp_dark_text_muted #637A71;
+@define-color mp_dark_gold #D4AF37;
+@define-color mp_dark_gold_light rgba(212, 175, 55, 0.18);
+@define-color mp_dark_gold_glow rgba(212, 175, 55, 0.45);
+@define-color mp_dark_success #22C55E;
+@define-color mp_dark_success_bg rgba(34, 197, 94, 0.14);
+@define-color mp_dark_success_border rgba(34, 197, 94, 0.45);
+@define-color mp_dark_past_dimmed rgba(12, 39, 31, 0.45);
+@define-color mp_danger #EF4444;
+@define-color mp_danger_bg rgba(239, 68, 68, 0.16);
+
+/* Base surfaces */
+.light-theme,
+.splash-surface,
+.flow-shell,
+.arrival-surface {
+  background-color: @mp_bg;
+  color: @mp_text_primary;
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+}
+
+.dark-theme,
+.home-surface,
+.blocker-surface {
+  background-color: @mp_dark_bg;
+  color: @mp_dark_text_primary;
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+}
+
+.flow-chrome {
+  background-color: @mp_bg;
+  border-bottom: 1px solid @mp_border_light;
+  padding: 12px 20px;
+}
+
+.flow-stage {
+  background-color: @mp_bg;
+  padding: 20px 24px;
+}
+
+/* Typography classes */
+.heading-serif {
+  font-family: "Cormorant Garamond", "Georgia", "Noto Serif", serif;
+  font-weight: 600;
+  font-size: 29px;
+  letter-spacing: -0.3px;
+}
+
+.heading-serif-large {
+  font-family: "Cormorant Garamond", "Georgia", "Noto Serif", serif;
+  font-weight: 600;
+  font-size: 32px;
+}
+
+.arabic-header {
+  font-family: "Amiri", "Noto Naskh Arabic", serif;
+  font-size: 25px;
+  color: @mp_gold;
+}
+
+.arabic-splash {
+  font-family: "Amiri", "Noto Naskh Arabic", serif;
+  font-weight: 700;
+  font-size: 30px;
+  letter-spacing: 0.75px;
+  color: @mp_primary;
+}
+
+.verse-translation {
+  font-family: "Cormorant Garamond", "Georgia", "Noto Serif", serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 18px;
+  color: @mp_text_muted;
+}
+
+.verse-translation-splash {
+  font-family: "Cormorant Garamond", "Georgia", "Noto Serif", serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 16.5px;
+  color: @mp_text_muted;
+}
+
+.verse-reference {
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+  font-weight: 500;
+  font-size: 10px;
+  color: @mp_text_secondary;
+}
+
+.subheading {
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+  font-weight: 400;
+  font-size: 13px;
+  color: @mp_text_secondary;
+}
+
+.dark-theme .subheading,
+.home-surface .subheading {
+  color: @mp_dark_text_secondary;
+}
+
+.card-option-number {
+  font-family: "Cormorant Garamond", "Georgia", "Noto Serif", serif;
+  font-weight: 600;
+  font-size: 20px;
+}
+
+.card-option-label {
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.card-option-label-selected {
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  color: @mp_primary;
+}
+
+.numeric-display {
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+  font-weight: 600;
+  font-size: 22px;
+}
+
+.step-category {
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: @mp_gold;
+}
+
+.step-count {
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+  font-weight: 400;
+  font-size: 10px;
+  color: @mp_text_secondary;
+}
+
+.footer-note {
+  font-family: "Plus Jakarta Sans", "Cantarell", "Noto Sans", sans-serif;
+  font-weight: 400;
+  font-size: 10px;
+  color: @mp_text_secondary;
+}
+
+/* Flow Cards & Buttons */
+.flow-card {
+  background-color: @mp_surface;
+  border: 1px solid @mp_border;
+  border-radius: 16px;
+  padding: 14px 16px;
+  color: @mp_text_primary;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.flow-card:hover {
+  background-color: @mp_surface_warm;
+  border-color: @mp_gold_border;
+}
+
+.flow-card-selected {
+  background-color: @mp_surface_active;
+  border: 1.5px solid @mp_primary;
+  border-radius: 16px;
+  padding: 14px 16px;
+  color: @mp_primary;
+}
+
+.verse-card {
+  background-color: @mp_surface_warm;
+  border: 1px solid @mp_gold_border;
+  border-radius: 16px;
+  padding: 14px 18px;
+}
+
+.cta-button {
+  background-color: @mp_primary;
+  color: @mp_text_white;
+  border-radius: 999px;
+  padding: 12px 24px;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 0.3px;
+  border: none;
+  box-shadow: 0 4px 12px rgba(8, 59, 50, 0.18);
+}
+
+.cta-button:hover {
+  background-color: @mp_primary_light;
+}
+
+.cta-button:disabled {
+  background-color: @mp_indicator;
+  color: @mp_text_muted;
+  box-shadow: none;
+}
+
+.cta-button-gold {
+  background-color: @mp_dark_gold;
+  color: @mp_dark_bg;
+  border-radius: 999px;
+  padding: 12px 24px;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 0.3px;
+  border: none;
+}
+
+.cta-button-gold:hover {
+  background-color: @mp_gold;
+}
+
+.back-button {
+  background-color: transparent;
+  color: @mp_text_primary;
+  border: 1px solid @mp_border;
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
+.back-button:hover {
+  background-color: @mp_surface_warm;
+}
+
+.progress-track {
+  background-color: @mp_border_light;
+  border-radius: 999px;
+  min-height: 6px;
+}
+
+.progress-fill {
+  background-color: @mp_primary;
+  border-radius: 999px;
+  min-height: 6px;
+}
+
+/* Dark Home & Blocker Cards */
+.dark-card {
+  background-color: @mp_dark_card;
+  border: 1px solid @mp_dark_border;
+  border-radius: 16px;
+  padding: 16px;
+  color: @mp_dark_text_primary;
+}
+
+.dark-card-elevated {
+  background-color: @mp_dark_card_elevated;
+  border: 1px solid @mp_dark_border_gold;
+  border-radius: 16px;
+  padding: 16px;
+  color: @mp_dark_text_primary;
+}
+
+.prayer-row {
+  background-color: @mp_dark_card;
+  border: 1px solid @mp_dark_border;
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+
+.prayer-row-active {
+  background-color: @mp_dark_card_elevated;
+  border: 1.5px solid @mp_dark_gold;
+  border-radius: 14px;
+  padding: 12px 16px;
+  box-shadow: 0 0 14px @mp_dark_gold_light;
+}
+
+.prayer-row-completed {
+  background-color: @mp_dark_success_bg;
+  border: 1px solid @mp_dark_success_border;
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+
+.prayer-row-past {
+  background-color: @mp_dark_past_dimmed;
+  border: 1px solid @mp_dark_border_subtle;
+  border-radius: 14px;
+  padding: 12px 16px;
+  opacity: 0.78;
+}
+
+.intention-card {
+  background-color: @mp_dark_card;
+  border: 1px solid @mp_dark_border;
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.intention-card-kept {
+  background-color: @mp_dark_success_bg;
+  border: 1px solid @mp_dark_success_border;
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.gold-pill {
+  background-color: @mp_dark_gold_light;
+  border: 1px solid @mp_dark_border_gold;
+  border-radius: 999px;
+  padding: 4px 12px;
+  color: @mp_dark_gold;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.status-badge-success {
+  background-color: @mp_dark_success_bg;
+  border: 1px solid @mp_dark_success_border;
+  border-radius: 999px;
+  padding: 3px 10px;
+  color: @mp_dark_success;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.status-badge-gold {
+  background-color: @mp_dark_gold_light;
+  border: 1px solid @mp_dark_border_gold;
+  border-radius: 999px;
+  padding: 3px 10px;
+  color: @mp_dark_gold;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.danger-button {
+  background-color: @mp_danger_bg;
+  border: 1px solid @mp_danger;
+  border-radius: 999px;
+  color: @mp_danger;
+  padding: 8px 16px;
+  font-weight: 600;
+}
+
+/* Tab Bar */
+.tab-bar {
+  background-color: @mp_dark_surface;
+  border-top: 1px solid @mp_dark_border;
+  padding: 8px 12px;
+}
+
+/* Fullscreen Prayer Blocker Overlay */
+.blocker-overlay {
+  background-color: @mp_primary_deep;
+  color: @mp_dark_text_primary;
+}
+
+.blocker-card {
+  background-color: @mp_dark_card_elevated;
+  border: 1.5px solid @mp_dark_border_gold;
+  border-radius: 24px;
+  padding: 28px 32px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}

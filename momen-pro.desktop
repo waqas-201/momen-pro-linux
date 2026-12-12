@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Momen Pro
+GenericName=Daily Worship & Prayer Focus
+Comment=Set daily worship intentions, track prayers, and stay focused during prayer windows
+Exec=momen-pro
+Icon=momen-pro
+Terminal=false
+Categories=Utility;Education;
+Keywords=prayer;islam;focus;blocker;dhikr;quran;
+StartupNotify=true
+StartupWMClass=com.momenpro.app
