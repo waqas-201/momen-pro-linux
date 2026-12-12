@@ -566,6 +566,70 @@ class GuardianState:
 
 
 @dataclass
+class NightCurfewConfig:
+    """Overnight browser/app curfew (default 11:00 PM until Fajr)."""
+
+    enabled: bool = False
+    start_hour: int = 23
+    start_minute: int = 0
+    block_browsers: bool = True
+    block_websites: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": self.enabled,
+            "start_hour": self.start_hour,
+            "start_minute": self.start_minute,
+            "block_browsers": self.block_browsers,
+            "block_websites": self.block_websites,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> NightCurfewConfig:
+        hour = max(0, min(23, int(data.get("start_hour", 23))))
+        minute = max(0, min(59, int(data.get("start_minute", 0))))
+        return cls(
+            enabled=bool(data.get("enabled", False)),
+            start_hour=hour,
+            start_minute=minute,
+            block_browsers=bool(data.get("block_browsers", True)),
+            block_websites=bool(data.get("block_websites", True)),
+        )
+
+
+@dataclass
+class AdultShieldConfig:
+    """Irreversible 24/7 adult content, DoH-disable, and anti-VPN shield state."""
+
+    locked: bool = False
+    locked_at_ms: int | None = None
+    block_vpn_apps: bool = True
+    disable_browser_doh: bool = True
+    enforce_family_dns: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "locked": self.locked,
+            "locked_at_ms": self.locked_at_ms,
+            "block_vpn_apps": self.block_vpn_apps,
+            "disable_browser_doh": self.disable_browser_doh,
+            "enforce_family_dns": self.enforce_family_dns,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> AdultShieldConfig:
+        raw_ts = data.get("locked_at_ms")
+        locked = bool(data.get("locked", False))
+        return cls(
+            locked=locked,
+            locked_at_ms=int(raw_ts) if raw_ts is not None else None,
+            block_vpn_apps=bool(data.get("block_vpn_apps", True)),
+            disable_browser_doh=bool(data.get("disable_browser_doh", True)),
+            enforce_family_dns=bool(data.get("enforce_family_dns", True)),
+        )
+
+
+@dataclass
 class BlockerConfig:
     """Full configuration for the Linux Prayer Blocker subsystem."""
 
@@ -575,6 +639,8 @@ class BlockerConfig:
     window_minutes: int = 30
     block_on_missed_prayer: bool = False
     prayer_windows: PrayerWindowConfig = field(default_factory=PrayerWindowConfig)
+    night_curfew: NightCurfewConfig = field(default_factory=NightCurfewConfig)
+    adult_shield: AdultShieldConfig = field(default_factory=AdultShieldConfig)
     anti_uninstall_enabled: bool = False
     require_install_approval: bool = False
     show_fullscreen_overlay: bool = True
@@ -597,6 +663,8 @@ class BlockerConfig:
             "window_minutes": self.window_minutes,
             "block_on_missed_prayer": self.block_on_missed_prayer,
             "prayer_windows": self.prayer_windows.to_dict(),
+            "night_curfew": self.night_curfew.to_dict(),
+            "adult_shield": self.adult_shield.to_dict(),
             "anti_uninstall_enabled": self.anti_uninstall_enabled,
             "require_install_approval": self.require_install_approval,
             "show_fullscreen_overlay": self.show_fullscreen_overlay,
@@ -625,6 +693,18 @@ class BlockerConfig:
                 window_minutes=int(data.get("window_minutes", 30)),
                 block_on_missed_prayer=bool(data.get("block_on_missed_prayer", False)),
             )
+        curfew_raw = data.get("night_curfew")
+        night_curfew = (
+            NightCurfewConfig.from_dict(curfew_raw)
+            if isinstance(curfew_raw, dict)
+            else NightCurfewConfig()
+        )
+        shield_raw = data.get("adult_shield")
+        adult_shield = (
+            AdultShieldConfig.from_dict(shield_raw)
+            if isinstance(shield_raw, dict)
+            else AdultShieldConfig()
+        )
         guardian_raw = data.get("guardian")
         guardian = (
             GuardianState.from_dict(guardian_raw)
@@ -642,6 +722,8 @@ class BlockerConfig:
             window_minutes=window_minutes,
             block_on_missed_prayer=block_on_missed,
             prayer_windows=prayer_windows,
+            night_curfew=night_curfew,
+            adult_shield=adult_shield,
             anti_uninstall_enabled=bool(data.get("anti_uninstall_enabled", False)),
             require_install_approval=bool(data.get("require_install_approval", False)),
             show_fullscreen_overlay=bool(data.get("show_fullscreen_overlay", True)),
@@ -683,6 +765,9 @@ class ScheduleEvaluation:
     missed_prayer_labels: list[str]
     is_locked_for_day: bool
     daily_windows: list[DailyPrayerWindow]
+    curfew_active: bool = False
+    curfew_remaining_minutes: int = 0
+    curfew_end_label: str = "Fajr"
 
 
 @dataclass

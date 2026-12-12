@@ -5,6 +5,17 @@ client, XDG ``.desktop`` app discovery, user-space ``/proc`` process blocking,
 ``/etc/hosts`` domain blocking, and the GLib/asyncio guard daemon.
 """
 
+from momen_pro.blocker.adult_shield import (
+    ADULT_SHIELD_BEGIN,
+    ADULT_SHIELD_DOMAINS,
+    ADULT_SHIELD_END,
+    KNOWN_BROWSER_APPS,
+    KNOWN_VPN_APPS,
+    AdultShieldApplyResult,
+    AdultShieldEnforcer,
+    AdultShieldSystemStatus,
+    inspect_system_shield,
+)
 from momen_pro.blocker.daemon import (
     SYSTEMD_SERVICE_NAME,
     DaemonTickResult,
@@ -83,6 +94,7 @@ from momen_pro.blocker.schedule import (
     compute_snooze_until_ms,
     evaluate_blocker_schedule,
     evaluate_enforcement,
+    evaluate_night_curfew,
     get_prayer_schedules,
     hash_guardian_secret,
     is_bypass_active,
@@ -95,6 +107,12 @@ from momen_pro.blocker.schedule import (
 )
 
 __all__ = [
+    "ADULT_SHIELD_BEGIN",
+    "ADULT_SHIELD_DOMAINS",
+    "ADULT_SHIELD_END",
+    "AdultShieldApplyResult",
+    "AdultShieldEnforcer",
+    "AdultShieldSystemStatus",
     "BEGIN_MARKER",
     "BlockAction",
     "BlockedProcessEvent",
@@ -109,6 +127,8 @@ __all__ = [
     "GuardDaemon",
     "GuardianApiError",
     "GuardianClient",
+    "KNOWN_BROWSER_APPS",
+    "KNOWN_VPN_APPS",
     "HostsBlocker",
     "HostsUpdateResult",
     "OverlayIpcServer",
@@ -136,6 +156,7 @@ __all__ = [
     "discover_installed_apps",
     "evaluate_blocker_schedule",
     "evaluate_enforcement",
+    "evaluate_night_curfew",
     "expand_websites",
     "extract_exec_binary",
     "generate_pkexec_helper_script",
@@ -145,6 +166,7 @@ __all__ = [
     "has_guardian_lock",
     "hash_guardian_secret",
     "install_systemd_service",
+    "inspect_system_shield",
     "is_bypass_active",
     "is_valid_domain",
     "local_day_key",

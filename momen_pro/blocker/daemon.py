@@ -18,10 +18,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from momen_pro.blocker.adult_shield import KNOWN_BROWSER_APPS, KNOWN_VPN_APPS
 from momen_pro.blocker.hosts_blocker import HostsBlocker, HostsUpdateResult, expand_websites
-from momen_pro.blocker.process_blocker import BlockedProcessEvent, ProcessBlocker
+from momen_pro.blocker.process_blocker import BlockAction, BlockedProcessEvent, ProcessBlocker
 from momen_pro.blocker.schedule import EnforcementStatus, evaluate_enforcement
 from momen_pro.models import (
+    BlockedApp,
     BlockerConfig,
     CalculationMethodName,
     CheckinDayState,
@@ -102,6 +104,23 @@ def build_overlay_payload(status: EnforcementStatus) -> OverlayTriggerPayload:
             prayer_label=missed_label,
             remaining_minutes=0,
             is_missed_lock=True,
+            day_key=status.evaluation.day_key,
+        )
+
+    if status.curfew_active:
+        end_label = status.evaluation.curfew_end_label or "Fajr"
+        return OverlayTriggerPayload(
+            action="show",
+            title="Night Curfew Active — Browsers Paused",
+            message=(
+                f"Your Night Curfew stays active until {end_label}. "
+                "Rest well and resume after Fajr (or verify Guardian Emergency Bypass)."
+            ),
+            badge="NIGHT CURFEW • UNTIL FAJR",
+            prayer_name=PrayerName.FAJR.value,
+            prayer_label="Fajr",
+            remaining_minutes=status.curfew_remaining_minutes,
+            is_missed_lock=False,
             day_key=status.evaluation.day_key,
         )
 
@@ -541,8 +560,16 @@ class GuardDaemon:
         overlay_payload: OverlayTriggerPayload | None = None
 
         if status.should_block:
-            if cfg.process_blocking_enabled and cfg.blocked_apps:
-                proc_events = self.process_blocker.enforce(cfg.blocked_apps, active=True)
+            effective_apps: list[BlockedApp] = list(cfg.blocked_apps)
+            if status.curfew_active and cfg.night_curfew.block_browsers:
+                seen_ids = {app.app_id for app in effective_apps}
+                for browser_app in KNOWN_BROWSER_APPS:
+                    if browser_app.app_id not in seen_ids:
+                        effective_apps.append(browser_app)
+                        seen_ids.add(browser_app.app_id)
+
+            if cfg.process_blocking_enabled and effective_apps:
+                proc_events = self.process_blocker.enforce(effective_apps, active=True)
 
             if cfg.hosts_blocking_enabled and cfg.blocked_websites:
                 desired_domains = tuple(expand_websites(cfg.blocked_websites))
@@ -572,6 +599,14 @@ class GuardDaemon:
                 action="dismiss", day_key=status.evaluation.day_key
             )
             self._emit_overlay(dismiss_payload)
+
+        # 24/7 anti-VPN enforcement whenever the irreversible Adult Shield is locked
+        if cfg.adult_shield.locked and cfg.adult_shield.block_vpn_apps:
+            vpn_events = self.process_blocker.enforce(
+                KNOWN_VPN_APPS, active=True, action=BlockAction.TERMINATE
+            )
+            if vpn_events:
+                proc_events.extend(vpn_events)
 
         result = DaemonTickResult(
             status=status,

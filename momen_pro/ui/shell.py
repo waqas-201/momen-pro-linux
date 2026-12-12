@@ -1406,6 +1406,9 @@ class AppShell(Adw.Bin):
         elif getattr(status, "is_locked_for_day", False):
             self.daemon_status_btn.set_label("Guard: Day Lock")
             self.daemon_status_btn.add_css_class("mp-daemon-pill-alert")
+        elif getattr(status, "curfew_active", False):
+            self.daemon_status_btn.set_label("Guard: Night Curfew")
+            self.daemon_status_btn.add_css_class("mp-daemon-pill-alert")
         elif getattr(status, "bypass_active", False):
             self.daemon_status_btn.set_label("Guard: Bypass")
             self.daemon_status_btn.add_css_class("mp-daemon-pill-alert")

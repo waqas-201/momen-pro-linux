@@ -818,5 +818,171 @@ class TestDaemonAndSystemd(unittest.TestCase):
                 )
 
 
+class TestNightCurfewAndAdultShield(unittest.TestCase):
+    def test_night_curfew_overnight_window_11pm_to_fajr(self) -> None:
+        from momen_pro.models import NightCurfewConfig
+
+        cfg = BlockerConfig(
+            enabled=True,
+            night_curfew=NightCurfewConfig(enabled=True, start_hour=23, start_minute=0),
+        )
+        # 10:59 PM -> inactive
+        ev_before = evaluate_blocker_schedule(
+            [],
+            night_curfew=cfg.night_curfew,
+            now=datetime(2026, 6, 15, 22, 59, 0),
+            schedules=DEFAULT_PRAYER_SCHEDULES,
+            tomorrow_schedules=DEFAULT_PRAYER_SCHEDULES,
+        )
+        self.assertFalse(ev_before.curfew_active)
+
+        # 11:15 PM -> active until tomorrow's Fajr (05:15 => 45 + 315 = 360 min)
+        st_night = evaluate_enforcement(
+            cfg,
+            [],
+            now=datetime(2026, 6, 15, 23, 15, 0),
+            schedules=DEFAULT_PRAYER_SCHEDULES,
+        )
+        self.assertTrue(st_night.should_block)
+        self.assertTrue(st_night.curfew_active)
+        self.assertEqual(st_night.reason, "night_curfew")
+        self.assertEqual(st_night.curfew_remaining_minutes, 360)
+
+        # 03:00 AM -> still active until Fajr (05:15 => 135 min)
+        st_predawn = evaluate_enforcement(
+            cfg,
+            [],
+            now=datetime(2026, 6, 16, 3, 0, 0),
+            schedules=DEFAULT_PRAYER_SCHEDULES,
+        )
+        self.assertTrue(st_predawn.should_block)
+        self.assertTrue(st_predawn.curfew_active)
+        self.assertEqual(st_predawn.curfew_remaining_minutes, 135)
+
+        # 05:15 AM (Fajr starts) -> curfew inactive
+        ev_fajr = evaluate_blocker_schedule(
+            [],
+            night_curfew=cfg.night_curfew,
+            now=datetime(2026, 6, 16, 5, 15, 0),
+            schedules=DEFAULT_PRAYER_SCHEDULES,
+            tomorrow_schedules=DEFAULT_PRAYER_SCHEDULES,
+        )
+        self.assertFalse(ev_fajr.curfew_active)
+
+    def test_adult_shield_storage_irreversibility_and_rules(self) -> None:
+        from momen_pro.blocker.adult_shield import (
+            ADULT_SHIELD_BEGIN,
+            AdultShieldEnforcer,
+            merge_adult_hosts_content,
+            render_chromium_policy_json,
+            render_firefox_policy_json,
+            render_nftables_shield_ruleset,
+            render_resolved_dropin,
+            render_shield_systemd_unit,
+        )
+        from momen_pro.core.storage import Storage
+        from momen_pro.models import AdultShieldConfig
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            storage = Storage(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
+            locked_cfg = BlockerConfig(
+                enabled=True,
+                adult_shield=AdultShieldConfig(locked=True, locked_at_ms=1700000000000),
+            )
+            storage.save_blocker_config(locked_cfg)
+
+            # Attempting to save locked=False MUST NOT unlock adult_shield
+            unlock_attempt = BlockerConfig(
+                enabled=True,
+                adult_shield=AdultShieldConfig(locked=False, locked_at_ms=None),
+            )
+            storage.save_blocker_config(unlock_attempt)
+            reloaded = storage.load_blocker_config()
+            self.assertTrue(reloaded.adult_shield.locked)
+            self.assertEqual(reloaded.adult_shield.locked_at_ms, 1700000000000)
+
+            # Hosts merge preserves prayer-window block and installs adult block
+            merged = merge_adult_hosts_content(
+                "127.0.0.1 localhost\n# BEGIN MOMEN-PRO\n127.0.0.1 x.com\n# END MOMEN-PRO\n"
+            )
+            self.assertIn("# BEGIN MOMEN-PRO\n127.0.0.1 x.com\n# END MOMEN-PRO", merged)
+            self.assertIn(ADULT_SHIELD_BEGIN, merged)
+            self.assertIn("0.0.0.0 dns.google", merged)
+
+            # Policy, DNS, nftables, and systemd generators
+            self.assertIn('"Enabled": false', render_firefox_policy_json())
+            self.assertIn('"DnsOverHttpsMode": "off"', render_chromium_policy_json())
+            self.assertIn("185.228.168.10", render_resolved_dropin())
+            nft = render_nftables_shield_ruleset()
+            self.assertIn('oifname { "tun*", "wg*", "ppp*" } drop', nft)
+            self.assertIn("51820", nft)
+            self.assertIn("ExecStart=/usr/sbin/nft", render_shield_systemd_unit())
+
+            cmds: list[list[str]] = []
+
+            def fake_runner(cmd):
+                cmds.append(list(cmd))
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            enforcer = AdultShieldEnforcer(
+                helper_path=tmp_path / "adult-shield-installer.py",
+                runner=fake_runner,
+            )
+            res = enforcer.apply_system_shield(reloaded.adult_shield)
+            self.assertTrue(res.success)
+            self.assertTrue(res.used_pkexec)
+            self.assertEqual(cmds[0][0], "pkexec")
+
+    def test_daemon_blocks_browsers_in_curfew_and_kills_vpns_when_shield_locked(self) -> None:
+        from momen_pro.models import AdultShieldConfig, NightCurfewConfig
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proc_root = Path(tmp) / "proc"
+            for pid, comm, cmdline in (
+                (1001, "firefox", ["/usr/bin/firefox"]),
+                (1002, "openvpn", ["/usr/sbin/openvpn"]),
+            ):
+                pdir = proc_root / str(pid)
+                pdir.mkdir(parents=True, exist_ok=True)
+                (pdir / "comm").write_text(comm + "\n", encoding="utf-8")
+                (pdir / "cmdline").write_bytes(
+                    b"\x00".join(s.encode("utf-8") for s in cmdline) + b"\x00"
+                )
+
+            killed: list[tuple[int, int]] = []
+            cfg = BlockerConfig(
+                enabled=True,
+                night_curfew=NightCurfewConfig(enabled=True, start_hour=23, start_minute=0),
+                adult_shield=AdultShieldConfig(locked=True, locked_at_ms=1000),
+            )
+            daemon = GuardDaemon(
+                config_loader=lambda: cfg,
+                offered_loader=lambda: [],
+                process_blocker=ProcessBlocker(
+                    proc_root=proc_root,
+                    uid=os.getuid(),
+                    action=BlockAction.TERMINATE,
+                    signal_fn=lambda pid, sig: killed.append((pid, sig)),
+                ),
+                use_ipc=False,
+            )
+
+            # During 23:30 curfew -> blocks browser (1001) AND kills VPN (1002)
+            res_curfew = daemon.tick(now=datetime(2026, 6, 15, 23, 30, 0))
+            self.assertTrue(res_curfew.status.curfew_active)
+            self.assertEqual(res_curfew.overlay_payload.badge, "NIGHT CURFEW • UNTIL FAJR")
+            self.assertIn((1001, signal.SIGTERM), killed)
+            self.assertIn((1002, signal.SIGTERM), killed)
+
+            # Outside prayer window & curfew (e.g. 10:00 AM with Fajr offered) -> VPN STILL killed 24/7
+            killed.clear()
+            daemon.offered_loader = lambda: [PrayerName.FAJR]
+            res_day = daemon.tick(now=datetime(2026, 6, 15, 10, 0, 0))
+            self.assertFalse(res_day.status.should_block)
+            self.assertNotIn((1001, signal.SIGTERM), killed)
+            self.assertIn((1002, signal.SIGTERM), killed)
+
+
 if __name__ == "__main__":
     unittest.main()

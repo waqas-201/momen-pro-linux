@@ -402,6 +402,25 @@ class TestBlockerWidgetsAndOverlay(unittest.TestCase):
             view.check_guardian_approvals()
             self.assertEqual(view.config.guardian.temporary_bypass_until_ms, 9999999999999)
 
+            # Night Curfew & Irreversible Adult Shield UI controls
+            self.assertTrue(view.set_night_curfew_enabled(True))
+            view.set_night_curfew_start(23, 0)
+            self.assertTrue(view.config.night_curfew.enabled)
+            self.assertEqual(view.config.night_curfew.start_hour, 23)
+
+            import subprocess as _sp
+            from momen_pro.blocker.adult_shield import AdultShieldEnforcer
+
+            view.adult_shield_enforcer = AdultShieldEnforcer(
+                helper_path=tmp_path / "shield-helper.py",
+                runner=lambda cmd: _sp.CompletedProcess(cmd, 0, stdout="", stderr=""),
+            )
+            view.adult_shield_card.confirm_and_enable()
+            self.assertTrue(view.config.adult_shield.locked)
+            self.assertEqual(view.adult_shield_card.state_badge.get_text(), "PERMANENTLY ARMED")
+            self.assertFalse(view.adult_shield_card.enable_btn.get_visible())
+            self.assertTrue(view.adult_shield_card.reapply_btn.get_visible())
+
     def test_anti_uninstall_and_prayer_overlay(self) -> None:
         cfg = BlockerConfig(enabled=True, anti_uninstall_enabled=True)
         confirmed: list[PrayerName] = []

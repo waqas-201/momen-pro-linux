@@ -103,6 +103,9 @@ class GuardStatusBanner(Gtk.Box):
         temporary_bypass_remaining_min: int = 0,
         install_pass_remaining_min: int = 0,
         anti_uninstall_enabled: bool = False,
+        curfew_active: bool = False,
+        curfew_remaining_minutes: int = 0,
+        curfew_end_label: str = "Fajr",
     ) -> None:
         self._updating_switch = True
         self.enable_switch.set_active(enabled)
@@ -172,6 +175,17 @@ class GuardStatusBanner(Gtk.Box):
             self.title_label.set_text(f"It's {active_window.prayer_label} Time")
             self.subtitle_label.set_text(
                 f"{active_window.remaining_minutes}m left in your prayer window — {target_desc} locked."
+            )
+        elif curfew_active:
+            self.add_css_class("mp-banner-alert")
+            self.badge_label.set_text("NIGHT CURFEW")
+            self.badge_label.add_css_class("mp-badge-alert")
+            self.icon.set_from_icon_name("weather-clear-night-symbolic")
+            hrs, mins = divmod(max(1, curfew_remaining_minutes), 60)
+            rem = f"{hrs}h {mins}m" if hrs else f"{mins}m"
+            self.title_label.set_text(f"Night Curfew Active until {curfew_end_label}")
+            self.subtitle_label.set_text(
+                f"Browsers & guarded apps are paused ({rem} remaining until Fajr)."
             )
         else:
             self.badge_label.set_text("ARMED")

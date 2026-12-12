@@ -10,7 +10,7 @@ import hashlib
 import hmac
 import inspect
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Sequence
 
 from momen_pro.models import (
@@ -23,6 +23,7 @@ from momen_pro.models import (
     DailyPrayerWindow,
     Fiqh,
     GuardianState,
+    NightCurfewConfig,
     PrayerName,
     PrayerSchedule,
     PrayerWindowConfig,
@@ -194,6 +195,55 @@ def _normalize_offered(offered_prayers: Sequence[PrayerName | str]) -> set[Praye
     return offered
 
 
+def evaluate_night_curfew(
+    night_curfew: NightCurfewConfig | None,
+    *,
+    today_schedules: Sequence[PrayerSchedule],
+    tomorrow_schedules: Sequence[PrayerSchedule] | None = None,
+    now: datetime | None = None,
+) -> tuple[bool, int, str]:
+    """Evaluate overnight curfew (e.g. 23:00 until Fajr start).
+
+    Returns ``(curfew_active, remaining_minutes, end_label)``.
+    """
+    if night_curfew is None or not night_curfew.enabled:
+        return False, 0, "Fajr"
+
+    dt = now or datetime.now()
+    current_minutes = dt.hour * 60 + dt.minute
+    start_minutes = max(0, min(23, int(night_curfew.start_hour))) * 60 + max(
+        0, min(59, int(night_curfew.start_minute))
+    )
+
+    today_fajr = next(
+        (s for s in today_schedules if s.name == PrayerName.FAJR),
+        DEFAULT_PRAYER_SCHEDULES[0],
+    )
+    tomorrow_fajr = next(
+        (s for s in (tomorrow_schedules or today_schedules) if s.name == PrayerName.FAJR),
+        today_fajr,
+    )
+
+    today_fajr_min = int(today_fajr.start_minutes)
+    tomorrow_fajr_min = int(tomorrow_fajr.start_minutes)
+
+    if start_minutes > today_fajr_min:
+        # Normal overnight curfew (e.g. 23:00 -> 05:15 Fajr)
+        if current_minutes >= start_minutes:
+            remaining = max(1, (1440 - current_minutes) + tomorrow_fajr_min)
+            return True, remaining, f"Fajr ({tomorrow_fajr.time})"
+        if current_minutes < today_fajr_min:
+            remaining = max(1, today_fajr_min - current_minutes)
+            return True, remaining, f"Fajr ({today_fajr.time})"
+        return False, 0, f"Fajr ({tomorrow_fajr.time})"
+
+    # Edge case: start configured after midnight before Fajr (e.g. 01:00 -> Fajr)
+    if start_minutes <= current_minutes < today_fajr_min:
+        remaining = max(1, today_fajr_min - current_minutes)
+        return True, remaining, f"Fajr ({today_fajr.time})"
+    return False, 0, f"Fajr ({today_fajr.time})"
+
+
 def evaluate_blocker_schedule(
     offered_prayers: Sequence[PrayerName | str],
     *,
@@ -201,11 +251,13 @@ def evaluate_blocker_schedule(
     block_on_missed_prayer: bool = False,
     grace_minutes: int = 0,
     window_config: PrayerWindowConfig | None = None,
+    night_curfew: NightCurfewConfig | None = None,
     coordinates: Coordinates | None = None,
     fiqh: Fiqh = Fiqh.HANAFI,
     calculation_method: CalculationMethodName = CalculationMethodName.MWL,
     now: datetime | None = None,
     schedules: Sequence[PrayerSchedule] | None = None,
+    tomorrow_schedules: Sequence[PrayerSchedule] | None = None,
 ) -> ScheduleEvaluation:
     """Evaluate today's prayer schedules against offered check-ins and blocker window settings."""
     dt = now or datetime.now()
@@ -281,6 +333,27 @@ def evaluate_blocker_schedule(
             )
         )
 
+    resolved_tomorrow = (
+        list(tomorrow_schedules)
+        if tomorrow_schedules is not None
+        else (
+            list(schedules)
+            if schedules is not None
+            else get_prayer_schedules(
+                coordinates=coordinates,
+                fiqh=fiqh,
+                calculation_method=calculation_method,
+                now=dt + timedelta(days=1),
+            )
+        )
+    )
+    curfew_active, curfew_remaining, curfew_end_label = evaluate_night_curfew(
+        night_curfew,
+        today_schedules=resolved_schedules,
+        tomorrow_schedules=resolved_tomorrow,
+        now=dt,
+    )
+
     return ScheduleEvaluation(
         day_key=local_day_key(dt),
         active_window=active_window,
@@ -288,6 +361,9 @@ def evaluate_blocker_schedule(
         missed_prayer_labels=missed_prayer_labels,
         is_locked_for_day=effective_block_missed and len(missed_prayers) > 0,
         daily_windows=daily_windows,
+        curfew_active=curfew_active,
+        curfew_remaining_minutes=curfew_remaining,
+        curfew_end_label=curfew_end_label,
     )
 
 
@@ -303,6 +379,8 @@ class EnforcementStatus:
     is_locked_for_day: bool
     reason: str
     evaluation: ScheduleEvaluation
+    curfew_active: bool = False
+    curfew_remaining_minutes: int = 0
 
     @property
     def active_prayer_label(self) -> str | None:
@@ -341,6 +419,7 @@ def evaluate_enforcement(
     evaluation = evaluate_blocker_schedule(
         offered_prayers,
         window_config=pw_cfg,
+        night_curfew=config.night_curfew,
         coordinates=coordinates,
         fiqh=fiqh,
         calculation_method=calculation_method,
@@ -359,6 +438,8 @@ def evaluate_enforcement(
             is_locked_for_day=evaluation.is_locked_for_day,
             reason="disabled",
             evaluation=evaluation,
+            curfew_active=evaluation.curfew_active,
+            curfew_remaining_minutes=evaluation.curfew_remaining_minutes,
         )
 
     if bypass_active:
@@ -371,6 +452,8 @@ def evaluate_enforcement(
             is_locked_for_day=evaluation.is_locked_for_day,
             reason="bypass",
             evaluation=evaluation,
+            curfew_active=evaluation.curfew_active,
+            curfew_remaining_minutes=evaluation.curfew_remaining_minutes,
         )
 
     if evaluation.active_window is not None:
@@ -383,6 +466,8 @@ def evaluate_enforcement(
             is_locked_for_day=evaluation.is_locked_for_day,
             reason="active_window",
             evaluation=evaluation,
+            curfew_active=evaluation.curfew_active,
+            curfew_remaining_minutes=evaluation.curfew_remaining_minutes,
         )
 
     if evaluation.is_locked_for_day:
@@ -395,6 +480,22 @@ def evaluate_enforcement(
             is_locked_for_day=True,
             reason="missed_prayer",
             evaluation=evaluation,
+            curfew_active=evaluation.curfew_active,
+            curfew_remaining_minutes=evaluation.curfew_remaining_minutes,
+        )
+
+    if evaluation.curfew_active:
+        return EnforcementStatus(
+            should_block=True,
+            bypass_active=False,
+            active_window=None,
+            missed_prayers=evaluation.missed_prayers,
+            missed_prayer_labels=evaluation.missed_prayer_labels,
+            is_locked_for_day=False,
+            reason="night_curfew",
+            evaluation=evaluation,
+            curfew_active=True,
+            curfew_remaining_minutes=evaluation.curfew_remaining_minutes,
         )
 
     return EnforcementStatus(
@@ -406,4 +507,6 @@ def evaluate_enforcement(
         is_locked_for_day=False,
         reason="clear",
         evaluation=evaluation,
+        curfew_active=False,
+        curfew_remaining_minutes=0,
     )

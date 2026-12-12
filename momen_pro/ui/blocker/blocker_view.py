@@ -12,6 +12,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk
 
+from momen_pro.blocker.adult_shield import AdultShieldEnforcer
 from momen_pro.blocker.guardian_client import (
     GuardianApiError,
     GuardianClient,
@@ -29,6 +30,7 @@ from momen_pro.blocker.hosts_blocker import HostsBlocker
 from momen_pro.blocker.linux_apps import get_installed_blocked_apps
 from momen_pro.blocker.schedule import (
     evaluate_blocker_schedule,
+    now_epoch_ms,
     remaining_bypass_minutes,
 )
 from momen_pro.core.storage import Storage, get_storage
@@ -44,8 +46,10 @@ from momen_pro.models import (
     PrayerName,
     ScheduleEvaluation,
 )
+from momen_pro.ui.blocker.adult_shield_card import AdultShieldCard
 from momen_pro.ui.blocker.blocked_apps_card import BlockedAppsCard
 from momen_pro.ui.blocker.guardian_key_card import GuardianKeyCard
+from momen_pro.ui.blocker.night_curfew_card import NightCurfewCard
 from momen_pro.ui.blocker.permissions_card import PermissionsSetupCard
 from momen_pro.ui.blocker.prayer_window_card import PrayerWindowCard
 from momen_pro.ui.blocker.status_banner import GuardStatusBanner
@@ -64,6 +68,7 @@ class BlockerView(Gtk.ScrolledWindow):
         offered_prayers: Sequence[PrayerName] = (),
         installed_apps: Sequence[BlockedApp] | None = None,
         hosts_blocker: HostsBlocker | None = None,
+        adult_shield_enforcer: AdultShieldEnforcer | None = None,
         guardian_client: GuardianClient | None = None,
         on_config_changed: Callable[[BlockerConfig], None] | None = None,
         on_preview_overlay: Callable[[], None] | None = None,
@@ -84,6 +89,7 @@ class BlockerView(Gtk.ScrolledWindow):
         )
         self._offered_prayers: list[PrayerName] = list(offered_prayers)
         self.hosts_blocker = hosts_blocker or HostsBlocker()
+        self.adult_shield_enforcer = adult_shield_enforcer or AdultShieldEnforcer()
         self._guardian_client = guardian_client
         self._on_config_changed = on_config_changed
         self._on_preview_overlay = on_preview_overlay
@@ -154,6 +160,21 @@ class BlockerView(Gtk.ScrolledWindow):
         )
         self.body.append(self.prayer_window_card)
 
+        # Night Curfew (11 PM -> Fajr) card
+        self.night_curfew_card = NightCurfewCard(
+            on_toggle_enabled=self.set_night_curfew_enabled,
+            on_change_start_time=self.set_night_curfew_start,
+            on_toggle_block_browsers=self.set_night_curfew_block_browsers,
+        )
+        self.body.append(self.night_curfew_card)
+
+        # Irreversible Adult & Anti-VPN Shield card
+        self.adult_shield_card = AdultShieldCard(
+            on_enable_permanently=self.enable_adult_shield_permanently,
+            on_apply_system_shield=self.apply_adult_shield_system,
+        )
+        self.body.append(self.adult_shield_card)
+
         # Blocked Linux apps card
         self.blocked_apps_card = BlockedAppsCard(
             installed_apps=installed_apps,
@@ -207,6 +228,7 @@ class BlockerView(Gtk.ScrolledWindow):
             window_minutes=self.config.window_minutes,
             block_on_missed_prayer=self.config.block_on_missed_prayer,
             window_config=self.config.prayer_windows,
+            night_curfew=self.config.night_curfew,
             coordinates=self.onboarding.coordinates,
             fiqh=self.onboarding.fiqh,
             calculation_method=self.onboarding.calculation_method,
@@ -285,6 +307,9 @@ class BlockerView(Gtk.ScrolledWindow):
             temporary_bypass_remaining_min=bypass_min,
             install_pass_remaining_min=install_min,
             anti_uninstall_enabled=self.config.anti_uninstall_enabled,
+            curfew_active=ev.curfew_active,
+            curfew_remaining_minutes=ev.curfew_remaining_minutes,
+            curfew_end_label=ev.curfew_end_label,
         )
         self.prayer_window_card.update(
             window_minutes=self.config.window_minutes,
@@ -293,6 +318,13 @@ class BlockerView(Gtk.ScrolledWindow):
             missed_prayers=ev.missed_prayers,
             missed_prayer_labels=ev.missed_prayer_labels,
         )
+        self.night_curfew_card.update(
+            night_curfew=self.config.night_curfew,
+            curfew_active=ev.curfew_active,
+            curfew_remaining_minutes=ev.curfew_remaining_minutes,
+            curfew_end_label=ev.curfew_end_label,
+        )
+        self.adult_shield_card.update(adult_shield=self.config.adult_shield)
         self.blocked_apps_card.update(self.config.blocked_apps)
         self.website_blocker_card.update(
             self.config.blocked_websites,
@@ -344,6 +376,59 @@ class BlockerView(Gtk.ScrolledWindow):
         self.config.prayer_windows.block_on_missed_prayer = bool(enabled)
         self._save_and_notify()
         return True
+
+    def set_night_curfew_enabled(self, enabled: bool) -> bool:
+        if not enabled and self.evaluation.curfew_active:
+            allowed, err = can_disable_blocker(self.config, self.evaluation)
+            if not allowed:
+                self._show_feedback(False, err or "Night Curfew is currently active.")
+                self.refresh()
+                return False
+        self.config.night_curfew.enabled = bool(enabled)
+        if enabled and not self.config.enabled:
+            self.config.enabled = True
+        self._save_and_notify()
+        self._show_feedback(
+            True,
+            "Night Curfew armed (browsers locked until Fajr)."
+            if self.config.night_curfew.enabled
+            else "Night Curfew paused.",
+        )
+        return True
+
+    def set_night_curfew_start(self, hour: int, minute: int) -> None:
+        self.config.night_curfew.start_hour = max(0, min(23, int(hour)))
+        self.config.night_curfew.start_minute = max(0, min(59, int(minute)))
+        self._save_and_notify()
+
+    def set_night_curfew_block_browsers(self, enabled: bool) -> None:
+        self.config.night_curfew.block_browsers = bool(enabled)
+        self._save_and_notify()
+
+    def enable_adult_shield_permanently(self) -> bool:
+        """Irreversibly lock Adult Content & Anti-VPN Shield and apply OS enforcement."""
+        if not self.config.adult_shield.locked:
+            self.config.adult_shield.locked = True
+            self.config.adult_shield.locked_at_ms = now_epoch_ms()
+        if not self.config.enabled:
+            self.config.enabled = True
+        self._save_and_notify()
+        return self.apply_adult_shield_system()
+
+    def apply_adult_shield_system(self) -> bool:
+        res = self.adult_shield_enforcer.apply_system_shield(self.config.adult_shield)
+        self.refresh()
+        if res.success:
+            self._show_feedback(
+                True,
+                "Adult & Anti-VPN Shield permanently locked and applied system-wide.",
+            )
+            return True
+        self._show_feedback(
+            False,
+            f"Shield locked in Momen Pro, but OS rules need root: {res.error}",
+        )
+        return False
 
     def toggle_blocked_app(self, app: BlockedApp) -> bool:
         exists = any(a.app_id == app.app_id for a in self.config.blocked_apps)

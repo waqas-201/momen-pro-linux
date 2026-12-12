@@ -251,8 +251,10 @@ class GuardianClient:
         is_locked_for_day: bool,
         anti_uninstall_locked: bool,
         require_install_approval: bool,
+        night_curfew_enabled: bool | None = None,
+        adult_shield_locked: bool | None = None,
     ) -> dict[str, Any]:
-        payload = {
+        payload: dict[str, Any] = {
             "profileId": profile_id,
             "enabled": bool(enabled),
             "blockedAppsCount": int(blocked_apps_count),
@@ -261,6 +263,10 @@ class GuardianClient:
             "antiUninstallLocked": bool(anti_uninstall_locked),
             "requireInstallApproval": bool(require_install_approval),
         }
+        if night_curfew_enabled is not None:
+            payload["nightCurfewEnabled"] = bool(night_curfew_enabled)
+        if adult_shield_locked is not None:
+            payload["adultShieldLocked"] = bool(adult_shield_locked)
         return self._request_json("POST", "/api/guardian/status", payload)
 
     def create_request(
@@ -522,6 +528,8 @@ def sync_guardian_status(
         is_locked_for_day=evaluation.is_locked_for_day,
         anti_uninstall_locked=config.anti_uninstall_enabled,
         require_install_approval=config.require_install_approval,
+        night_curfew_enabled=config.night_curfew.enabled,
+        adult_shield_locked=config.adult_shield.locked,
     )
 
 
@@ -552,7 +560,9 @@ def can_disable_blocker(
     """Check whether Prayer Guard may be turned off under current Guardian lock rules."""
     current_ms = now_epoch_ms() if now_ms is None else int(now_ms)
     has_bypass = config.guardian.temporary_bypass_until_ms > current_ms
-    has_prayer_or_day_lock = bool(evaluation.active_window or evaluation.is_locked_for_day)
+    has_prayer_or_day_lock = bool(
+        evaluation.active_window or evaluation.is_locked_for_day or evaluation.curfew_active
+    )
     if (
         config.enabled
         and has_guardian_lock(config.guardian)
@@ -575,7 +585,9 @@ def can_remove_blocked_item(
     """Check whether a blocked app or domain may be removed while locks are active."""
     current_ms = now_epoch_ms() if now_ms is None else int(now_ms)
     has_bypass = config.guardian.temporary_bypass_until_ms > current_ms
-    has_prayer_or_day_lock = bool(evaluation.active_window or evaluation.is_locked_for_day)
+    has_prayer_or_day_lock = bool(
+        evaluation.active_window or evaluation.is_locked_for_day or evaluation.curfew_active
+    )
     if (
         config.enabled
         and has_guardian_lock(config.guardian)
@@ -598,7 +610,9 @@ def can_change_window_minutes(
     """Check whether window_minutes may be changed while a lock is active."""
     current_ms = now_epoch_ms() if now_ms is None else int(now_ms)
     has_bypass = config.guardian.temporary_bypass_until_ms > current_ms
-    has_prayer_or_day_lock = bool(evaluation.active_window or evaluation.is_locked_for_day)
+    has_prayer_or_day_lock = bool(
+        evaluation.active_window or evaluation.is_locked_for_day or evaluation.curfew_active
+    )
     if (
         config.enabled
         and has_guardian_lock(config.guardian)

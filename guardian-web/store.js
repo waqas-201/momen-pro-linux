@@ -239,6 +239,12 @@ function applyUpdateStatus(profile, payload) {
   if (body.requireInstallApproval !== undefined) {
     next.requireInstallApproval = Boolean(body.requireInstallApproval);
   }
+  if (body.nightCurfewEnabled !== undefined) {
+    next.nightCurfewEnabled = Boolean(body.nightCurfewEnabled);
+  }
+  if (body.adultShieldLocked !== undefined) {
+    next.adultShieldLocked = Boolean(profile.lockState.adultShieldLocked || body.adultShieldLocked);
+  }
   next.updatedAtMs = Date.now();
 
   profile.lockState = next;
@@ -267,6 +273,8 @@ function buildFriendProfileView(profile, token) {
     prayerDetailsVisible: canViewPrayers,
     antiUninstallLocked: profile.lockState.antiUninstallLocked,
     requireInstallApproval: profile.lockState.requireInstallApproval,
+    nightCurfewEnabled: Boolean(profile.lockState.nightCurfewEnabled),
+    adultShieldLocked: Boolean(profile.lockState.adultShieldLocked),
     updatedAtMs: profile.lockState.updatedAtMs,
   };
 

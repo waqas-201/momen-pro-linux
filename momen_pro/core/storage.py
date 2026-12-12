@@ -195,7 +195,14 @@ class Storage:
         return BlockerConfig()
 
     def save_blocker_config(self, config: BlockerConfig) -> None:
-        """Persist BlockerConfig to XDG config directory."""
+        """Persist BlockerConfig to XDG config directory, preserving irreversible adult shield lock."""
+        existing = _read_json(self.blocker_path)
+        if isinstance(existing, dict):
+            prev_shield = existing.get("adult_shield")
+            if isinstance(prev_shield, dict) and prev_shield.get("locked"):
+                config.adult_shield.locked = True
+                if config.adult_shield.locked_at_ms is None and prev_shield.get("locked_at_ms") is not None:
+                    config.adult_shield.locked_at_ms = int(prev_shield["locked_at_ms"])
         _atomic_write_json(self.blocker_path, config.to_dict())
 
     # -- Secrets (0600 permissions) -----------------------------------------------
