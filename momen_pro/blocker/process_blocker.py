@@ -118,17 +118,50 @@ def _normalize_proc_token(token: str) -> str:
     return cleaned.lower()
 
 
+_EXEC_ALIASES: dict[str, tuple[str, ...]] = {
+    "google-chrome-stable": ("chrome", "google-chrome"),
+    "google-chrome": ("chrome", "google-chrome-stable"),
+    "chromium-browser": ("chromium", "chrome"),
+    "chromium": ("chromium-browser", "chrome"),
+    "brave-browser": ("brave", "brave-browser-stable"),
+    "brave": ("brave-browser",),
+    "microsoft-edge-stable": ("msedge", "microsoft-edge"),
+    "microsoft-edge": ("msedge",),
+    "firefox": ("firefox-bin", "geckomain"),
+    "firefox-esr": ("firefox", "firefox-bin"),
+    "tor-browser": ("firefox.real", "tor"),
+    "telegram-desktop": ("telegram",),
+}
+
+
 def _candidate_targets(app: BlockedApp) -> list[str]:
     targets: list[str] = []
+
+    def _add(tok: str) -> None:
+        if tok and tok not in targets:
+            targets.append(tok)
+
     for raw in (app.exec_name, app.app_id):
         norm = _normalize_proc_token(raw)
-        if norm and norm not in targets:
-            targets.append(norm)
+        if not norm:
+            continue
+        _add(norm)
+        for alias in _EXEC_ALIASES.get(norm, ()):
+            _add(alias)
+        for suffix in ("-stable", "-beta", "-dev"):
+            if norm.endswith(suffix):
+                stripped = norm[: -len(suffix)]
+                _add(stripped)
+                for alias in _EXEC_ALIASES.get(stripped, ()):
+                    _add(alias)
         # Also include reverse-DNS leaf (e.g. com.discordapp.Discord -> discord)
         if "." in norm:
             leaf = norm.rsplit(".", 1)[-1]
-            if leaf and leaf not in targets:
-                targets.append(leaf)
+            _add(leaf)
+        # Handle snap desktop naming (e.g. firefox_firefox -> firefox)
+        if "_" in norm:
+            for part in norm.split("_"):
+                _add(part)
     return targets
 
 

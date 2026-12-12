@@ -310,6 +310,8 @@ class BlockerView(Gtk.ScrolledWindow):
             curfew_active=ev.curfew_active,
             curfew_remaining_minutes=ev.curfew_remaining_minutes,
             curfew_end_label=ev.curfew_end_label,
+            curfew_enabled=self.config.night_curfew.enabled,
+            adult_shield_locked=self.config.adult_shield.locked,
         )
         self.prayer_window_card.update(
             window_minutes=self.config.window_minutes,

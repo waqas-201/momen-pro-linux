@@ -489,6 +489,13 @@ class TestProcessBlocker(unittest.TestCase):
                 comm="electron",
                 cmdline=["/usr/bin/electron", "/usr/lib/discord/app.asar"],
             )
+            # Google Chrome actual binary (/opt/google/chrome/chrome) matched via google-chrome-stable
+            self._make_fake_proc(
+                proc_root,
+                42005,
+                comm="chrome",
+                cmdline=["/opt/google/chrome/chrome", "--type=zygote"],
+            )
             # Protected shell process must never match
             self._make_fake_proc(
                 proc_root,
@@ -507,12 +514,13 @@ class TestProcessBlocker(unittest.TestCase):
             apps = [
                 BlockedApp(app_id="telegram.desktop", label="Telegram", exec_name="telegram-desktop"),
                 BlockedApp(app_id="discord.desktop", label="Discord", exec_name="Discord"),
+                BlockedApp(app_id="google-chrome.desktop", label="Google Chrome", exec_name="google-chrome-stable"),
                 BlockedApp(app_id="bash.desktop", label="Bash", exec_name="bash"),
             ]
 
             scanned = scan_user_processes(proc_root=proc_root, uid=os.getuid())
             pids = {p.pid for p in scanned}
-            self.assertEqual(pids, {42001, 42002, 42003, 42004})
+            self.assertEqual(pids, {42001, 42002, 42003, 42004, 42005})
 
             signals_sent: list[tuple[int, int]] = []
             blocker = ProcessBlocker(
@@ -523,10 +531,14 @@ class TestProcessBlocker(unittest.TestCase):
             )
 
             events = blocker.enforce(apps, active=True)
-            self.assertEqual({e.pid for e in events}, {42001, 42002})
+            self.assertEqual({e.pid for e in events}, {42001, 42002, 42005})
             self.assertEqual(
                 sorted(signals_sent),
-                [(42001, int(signal.SIGSTOP)), (42002, int(signal.SIGSTOP))],
+                [
+                    (42001, int(signal.SIGSTOP)),
+                    (42002, int(signal.SIGSTOP)),
+                    (42005, int(signal.SIGSTOP)),
+                ],
             )
 
             # Second enforce while paused should not re-STOP already paused PIDs
@@ -535,7 +547,7 @@ class TestProcessBlocker(unittest.TestCase):
 
             # Deactivating resumes with SIGCONT
             resumed = blocker.enforce(apps, active=False)
-            self.assertEqual({e.pid for e in resumed}, {42001, 42002})
+            self.assertEqual({e.pid for e in resumed}, {42001, 42002, 42005})
             self.assertTrue(all(e.action == BlockAction.RESUME for e in resumed))
             self.assertIn((42001, int(signal.SIGCONT)), signals_sent)
             self.assertIn((42002, int(signal.SIGCONT)), signals_sent)

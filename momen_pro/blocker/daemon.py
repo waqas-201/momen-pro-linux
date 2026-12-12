@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -477,6 +478,7 @@ class GuardDaemon:
         ipc_socket_path: Path | str | None = None,
         use_ipc: bool = True,
         spawn_overlay_fallback: bool = False,
+        sync_guardian: bool = False,
     ) -> None:
         self.config_loader = config_loader
         self.offered_loader = offered_loader
@@ -489,11 +491,14 @@ class GuardDaemon:
         self.ipc_socket_path = ipc_socket_path
         self.use_ipc = use_ipc
         self.spawn_overlay_fallback = spawn_overlay_fallback
+        self.sync_guardian = sync_guardian
 
         self._running = False
         self._glib_source_id: int | None = None
         self._last_overlay_key: str | None = None
         self._last_hosts_domains: tuple[str, ...] | None = None
+        self._tick_counter = 0
+        self._guardian_inflight = False
 
     def _resolve_inputs(
         self,
@@ -614,9 +619,37 @@ class GuardDaemon:
             hosts_result=hosts_res,
             overlay_payload=overlay_payload,
         )
+        self._tick_counter += 1
+        if self.sync_guardian and cfg.guardian.profile_id and (self._tick_counter % 2 == 1):
+            self._sync_guardian_async(cfg, status)
         if self.on_tick is not None:
             self.on_tick(result)
         return result
+
+    def _sync_guardian_async(self, cfg: BlockerConfig, status: EnforcementStatus) -> None:
+        if self._guardian_inflight:
+            return
+        self._guardian_inflight = True
+
+        def _worker() -> None:
+            try:
+                from momen_pro.blocker.guardian_client import (
+                    GuardianApiError,
+                    poll_and_apply_approvals,
+                    sync_guardian_status,
+                )
+                from momen_pro.core.storage import get_storage
+
+                sync_guardian_status(cfg, status.evaluation)
+                approvals, _reqs = poll_and_apply_approvals(cfg)
+                if approvals:
+                    get_storage().save_blocker_config(cfg)
+            except (GuardianApiError, OSError):
+                pass
+            finally:
+                self._guardian_inflight = False
+
+        threading.Thread(target=_worker, name="momen-daemon-guardian", daemon=True).start()
 
     def start_glib(self, interval_seconds: int = 15) -> int:
         """Start periodic execution on the GLib main loop and return the source ID."""
@@ -678,7 +711,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--once", action="store_true", help="Run a single tick and exit")
     args = parser.parse_args(argv)
 
-    daemon = GuardDaemon(spawn_overlay_fallback=True)
+    daemon = GuardDaemon(spawn_overlay_fallback=True, sync_guardian=True)
     if args.once:
         daemon.tick()
         return 0

@@ -106,6 +106,8 @@ class GuardStatusBanner(Gtk.Box):
         curfew_active: bool = False,
         curfew_remaining_minutes: int = 0,
         curfew_end_label: str = "Fajr",
+        curfew_enabled: bool = False,
+        adult_shield_locked: bool = False,
     ) -> None:
         self._updating_switch = True
         self.enable_switch.set_active(enabled)
@@ -188,10 +190,12 @@ class GuardStatusBanner(Gtk.Box):
                 f"Browsers & guarded apps are paused ({rem} remaining until Fajr)."
             )
         else:
-            self.badge_label.set_text("ARMED")
+            self.badge_label.set_text("ARMED · STANDBY")
             self.badge_label.add_css_class("status-badge-success")
             self.icon.set_from_icon_name("security-high-symbolic")
-            self.title_label.set_text("Protection Ready")
+            self.title_label.set_text("Protection Ready (Outside Prayer / Curfew Window)")
+            curfew_state = "Curfew: ON" if curfew_enabled else "Curfew: OFF"
+            shield_state = "Adult Shield: ARMED" if adult_shield_locked else "Adult Shield: OFF"
             self.subtitle_label.set_text(
-                f"{target_desc} guarded during prayer windows."
+                f"{target_desc} · {curfew_state} · {shield_state}. Blocks automatically at next prayer or curfew."
             )
